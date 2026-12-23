@@ -8,7 +8,7 @@ type RawPost = {
   createdAt: string;
 };
 
-const X_API = "https://api.twitterapi.io/twitter/user/last_tweets";
+const X_API = "https://api.sorsa.io/v3/user-tweets";
 
 function beijingDate() {
   return new Intl.DateTimeFormat("en-CA", {
@@ -19,21 +19,24 @@ function beijingDate() {
   }).format(new Date());
 }
 
-async function fetchAccount(account: string, since: number): Promise<RawPost[]> {
-  const response = await fetch(`${X_API}?userName=${encodeURIComponent(account)}&includeReplies=true`, {
-    headers: { "X-API-Key": process.env.TWITTER_API_KEY || "" },
+async function fetchAccount(account: string, since: number, apiKey: string): Promise<RawPost[]> {
+  const response = await fetch(X_API, {
+    method: "POST",
+    headers: { ApiKey: apiKey, "Content-Type": "application/json" },
+    body: JSON.stringify({ username: account, type: "posts", with_replies: true }),
+    redirect: "error",
     cache: "no-store",
   });
   if (!response.ok) throw new Error(`@${account} 抓取失败 (${response.status})`);
   const payload = await response.json();
-  const tweets = payload?.data?.tweets || payload?.tweets || [];
+  const tweets = Array.isArray(payload?.tweets) ? payload.tweets : [];
   return tweets
     .map((tweet: Record<string, unknown>) => ({
-      id: String(tweet.id || tweet.id_str || ""),
+      id: String(tweet?.id || ""),
       author: account,
-      text: String(tweet.text || tweet.full_text || ""),
-      url: String(tweet.url || `https://x.com/${account}/status/${tweet.id || tweet.id_str}`),
-      createdAt: String(tweet.createdAt || tweet.created_at || ""),
+      text: String(tweet?.full_text || ""),
+      url: `https://x.com/${account}/status/${tweet?.id}`,
+      createdAt: String(tweet?.created_at || ""),
     }))
     .filter((tweet: RawPost) => tweet.id && tweet.text && new Date(tweet.createdAt).getTime() >= since);
 }
@@ -100,14 +103,15 @@ async function analyze(posts: RawPost[]): Promise<DailyBriefing> {
 }
 
 export async function generateDaily() {
-  if (!process.env.TWITTER_API_KEY) throw new Error("缺少 TWITTER_API_KEY");
+  const apiKey = process.env.SORSA_API_KEY?.trim();
+  if (!apiKey) throw new Error("缺少 SORSA_API_KEY");
   if (!process.env.LLM_API_KEY) throw new Error("缺少 LLM_API_KEY");
   const accounts = (process.env.TARGET_ACCOUNTS || "aleabitoreddit")
     .split(",")
     .map((item) => item.trim().replace(/^@/, ""))
     .filter(Boolean);
   const since = Date.now() - 28 * 60 * 60 * 1000;
-  const results = await Promise.allSettled(accounts.map((account) => fetchAccount(account, since)));
+  const results = await Promise.allSettled(accounts.map((account) => fetchAccount(account, since, apiKey)));
   const posts = results.flatMap((result) => (result.status === "fulfilled" ? result.value : []));
   const unique = [...new Map(posts.map((post) => [post.id, post])).values()];
   if (!unique.length) throw new Error("过去 28 小时没有抓取到可分析的帖子");
