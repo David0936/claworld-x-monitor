@@ -110,19 +110,26 @@ const X_GROUPS: Partial<Record<NewsChannelKey, string>> = {
 };
 
 async function fetchXAccount(account: string, channel: NewsChannelKey): Promise<NewsItem[]> {
-  if (!process.env.TWITTER_API_KEY) return [];
+  const apiKey = process.env.SORSA_API_KEY?.trim();
+  if (!apiKey) return [];
   try {
-    const response = await fetch(`https://api.twitterapi.io/twitter/user/last_tweets?userName=${encodeURIComponent(account)}&includeReplies=false`, {
-      headers: { "X-API-Key": process.env.TWITTER_API_KEY },
+    const response = await fetch("https://api.sorsa.io/v3/user-tweets", {
+      method: "POST",
+      headers: { ApiKey: apiKey, "Content-Type": "application/json" },
+      body: JSON.stringify({ username: account, type: "posts", with_replies: false }),
+      redirect: "error",
       next: { revalidate: 3600 },
       signal: AbortSignal.timeout(9000),
     });
     if (!response.ok) return [];
     const payload = await response.json();
-    const tweets = payload?.data?.tweets || payload?.tweets || [];
-    return tweets.slice(0, 5).map((tweet: Record<string, unknown>) => {
-      const text = stripHtml(tweet.text || tweet.full_text);
-      const id = String(tweet.id || tweet.id_str || "");
+    const tweets = Array.isArray(payload?.tweets) ? payload.tweets : [];
+    const valid = tweets.filter((t: Record<string, unknown>) =>
+      t?.id && t.full_text && Number.isFinite(Date.parse(String(t.created_at)))
+    );
+    return valid.slice(0, 5).map((tweet: Record<string, unknown>) => {
+      const text = stripHtml(tweet.full_text);
+      const id = String(tweet.id);
       const symbols = symbolsFor(text);
       const market: NewsMarket = symbols.some((symbol) => symbol.endsWith(".KS")) ? "韩股" : "美股";
       return {
@@ -130,9 +137,9 @@ async function fetchXAccount(account: string, channel: NewsChannelKey): Promise<
         channel,
         title: text.length > 95 ? `${text.slice(0, 95)}…` : text,
         summary: text,
-        url: String(tweet.url || `https://x.com/${account}/status/${id}`),
+        url: `https://x.com/${account}/status/${id}`,
         source: `X · @${account}`,
-        publishedAt: new Date(String(tweet.createdAt || tweet.created_at || Date.now())).toISOString(),
+        publishedAt: new Date(String(tweet.created_at)).toISOString(),
         market,
         sentiment: sentimentFor(text),
         symbols,
