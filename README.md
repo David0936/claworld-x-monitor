@@ -8,7 +8,7 @@
 
 | 变量 | 用途 |
 |---|---|
-| `TWITTER_API_KEY` | twitterapi.io 数据密钥 |
+| `SORSA_API_KEY` | Web 版读取公开 X 时间线的服务端密钥（日报必填，新闻频道可选） |
 | `TARGET_ACCOUNTS` | 监控账号，英文逗号分隔，不写 `@` |
 | `LLM_API_KEY` | OpenAI 兼容模型密钥 |
 | `LLM_BASE_URL` | 兼容接口地址，默认 `https://api.openai.com/v1` |
@@ -16,6 +16,8 @@
 | `BLOB_READ_WRITE_TOKEN` | Vercel Blob 日报归档，创建并连接 Blob 后自动注入 |
 | `CRON_SECRET` | 保护日报生成接口；Vercel Cron 会自动携带 |
 | `AI_X_ACCOUNTS` 等 | 按频道配置 X 账号，英文逗号分隔 |
+
+Web 版需单独配置新的 `SORSA_API_KEY`，不能沿用 `TWITTER_API_KEY`。配置后会将监控账号的用户名发送到 Sorsa，每次抓取每个账号读取一页，可能消耗额度。日报包含回复，新闻频道不含回复。未配置时新闻频道仍可读取官网和 RSS。下方 Python 本地版的设置不影响 Web 版。
 
 Web 版代码位于 `app/`、`components/` 与 `lib/`。本地预览使用 `npm install && npm run dev`；未接入密钥时会显示明确标注的结构预览，不会伪造实时投资线索。
 
